@@ -5,9 +5,19 @@ from app_detector import get_active_app_name, should_skip, is_ide
 from win_input import send_backspaces, send_string
 
 _SKIP_SHORT = {
+    # English
     "i","a","an","the","is","it","in","on","at","to","do","go","be","by",
     "or","of","if","as","so","no","my","we","he","she","me","us","up","ok",
     "hi","am","vs","mr","ms","dr","tv","pc","ah","oh","uh","hm","etc",
+    # Italian
+    "il","lo","la","le","li","di","da","un","che","non","per","con","su",
+    "ma","se","ci","ne","si","io","tu","lui","lei","noi","voi",
+    # Spanish
+    "el","yo","tu","es","en","de","que","por","con","sin","ser",
+    # French
+    "je","tu","il","le","la","de","et","en","un","que","pas","pour",
+    # German
+    "ich","du","er","sie","wir","ihr","das","der","die","und","ein",
 }
 
 def get_hwnd():

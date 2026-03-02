@@ -9,18 +9,27 @@ import re
 LANGUAGETOOL_URL = "https://api.languagetool.org/v2/check"
 GEMINI_BASE      = "https://generativelanguage.googleapis.com/v1beta/models"
 
+LANG_NAMES = {
+    "en": "English", "it": "Italian", "es": "Spanish", "fr": "French",
+    "de": "German", "pt": "Portuguese", "ru": "Russian", "nl": "Dutch",
+    "pl": "Polish", "ar": "Arabic", "tr": "Turkish", "uk": "Ukrainian",
+    "zh": "Chinese", "ja": "Japanese", "ko": "Korean",
+}
+
 SYSTEM_PROMPT = (
-    "You are an automated backend grammar API. "
-    "You accept a raw string from the user. "
-    "You output ONLY the grammatically corrected string. "
+    "You are an automated backend grammar API for {lang_name}. "
+    "You accept a raw string from the user written in {lang_name}. "
+    "You output ONLY the grammatically corrected {lang_name} string. "
+    "NEVER translate to another language. Keep the text in {lang_name}. "
     "You NEVER speak directly to the user. "
     "You NEVER output conversational filler or apologies. "
     "Adhere strictly to this output format."
 )
 
 PROMPT = (
-    "Fix ONLY spelling and grammar errors. "
-    "Return ONLY the corrected text. No explanation. No quotes. "
+    "Fix ONLY spelling and grammar errors in the following {lang_name} text. "
+    "Return ONLY the corrected {lang_name} text. No explanation. No quotes. "
+    "Do NOT translate to any other language. "
     "If already correct return the exact word: unchanged\n\nText: {text}"
 )
 
@@ -31,9 +40,19 @@ LANG_MAP = {
 }
 
 _SKIP = {
+    # English
     "i","a","an","the","is","it","in","on","at","to","do","go","be","by",
     "or","of","if","as","so","no","my","we","he","she","me","us","up","ok",
     "hi","am","vs","mr","ms","dr","tv","pc","ah","oh","uh","hm","etc",
+    # Italian
+    "il","lo","la","le","li","di","da","un","che","non","per","con","su",
+    "ma","se","ci","ne","si","io","tu","lui","lei","noi","voi",
+    # Spanish
+    "el","yo","tu","es","en","de","que","por","con","sin","ser",
+    # French
+    "je","tu","il","le","la","de","et","en","un","que","pas","pour",
+    # German
+    "ich","du","er","sie","wir","ihr","das","der","die","und","ein",
 }
 
 def clean_llm_output(original: str, output: str) -> str | None:
@@ -104,15 +123,16 @@ async def correct(text: str, config) -> str | None:
     lms_url        = config.get("lmstudio_url",   "http://localhost:1234")
     lms_model      = config.get("lmstudio_model", "")
     lang           = config.get("lang",           "en")
+    lang_name      = LANG_NAMES.get(lang, "English")
 
     corrected = None
     try:
         if engine == "gemini" and gemini_key:
-            corrected = await _gemini(clean, gemini_key, gemini_model)
+            corrected = await _gemini(clean, gemini_key, gemini_model, lang_name)
         elif engine == "ollama":
-            corrected = await _ollama(clean, ollama_url, ollama_model)
+            corrected = await _ollama(clean, ollama_url, ollama_model, lang_name)
         elif engine == "lmstudio":
-            corrected = await _lmstudio(clean, lms_url, lms_model)
+            corrected = await _lmstudio(clean, lms_url, lms_model, lang_name)
         else:
             corrected = await _languagetool(clean, lang)
     except Exception as e:
@@ -150,10 +170,10 @@ async def _languagetool(text: str, lang: str) -> str:
     return "".join(result)
 
 
-async def _gemini(text: str, api_key: str, model: str) -> str:
+async def _gemini(text: str, api_key: str, model: str, lang_name: str = "English") -> str:
     url     = f"{GEMINI_BASE}/{model}:generateContent?key={api_key}"
     payload = {
-        "contents": [{"parts": [{"text": PROMPT.format(text=text)}]}],
+        "contents": [{"parts": [{"text": PROMPT.format(text=text, lang_name=lang_name)}]}],
         "generationConfig": {"temperature": 0, "maxOutputTokens": 1024}
     }
     timeout = aiohttp.ClientTimeout(total=6)
@@ -165,22 +185,22 @@ async def _gemini(text: str, api_key: str, model: str) -> str:
     return data["candidates"][0]["content"]["parts"][0]["text"].strip()
 
 
-async def _ollama(text: str, url: str, model: str) -> str:
+async def _ollama(text: str, url: str, model: str, lang_name: str = "English") -> str:
     timeout = aiohttp.ClientTimeout(total=15)
     async with aiohttp.ClientSession(timeout=timeout) as s:
         async with s.post(f"{url}/api/generate",
-                          json={"model": model, "prompt": PROMPT.format(text=text), "stream": False}) as r:
+                          json={"model": model, "prompt": PROMPT.format(text=text, lang_name=lang_name), "stream": False}) as r:
             if r.status != 200:
                 raise Exception(f"Ollama HTTP {r.status}")
             data = await r.json()
     return data["response"].strip()
 
 
-async def _lmstudio(text: str, url: str, model: str) -> str:
+async def _lmstudio(text: str, url: str, model: str, lang_name: str = "English") -> str:
     body = {
         "messages": [
-            {"role": "system", "content": SYSTEM_PROMPT},
-            {"role": "user",   "content": PROMPT.format(text=text)},
+            {"role": "system", "content": SYSTEM_PROMPT.format(lang_name=lang_name)},
+            {"role": "user",   "content": PROMPT.format(text=text, lang_name=lang_name)},
         ],
         "temperature": 0,
         "max_tokens":  1024,
