@@ -1,0 +1,32 @@
+{
+  "manifest_version": 2,
+  "name": "YVR Easy Type",
+  "version": "1.0.0",
+  "description": "Real-time AI spell & grammar correction everywhere you type.",
+  "permissions": ["storage", "activeTab", "<all_urls>"],
+  "background": { "scripts": ["background.js"], "persistent": false },
+  "content_scripts": [{
+    "matches": ["<all_urls>"],
+    "js": ["content.js"],
+    "run_at": "document_idle"
+  }],
+  "browser_action": {
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16":  "icons/icon16.png",
+      "48":  "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "icons": {
+    "16":  "icons/icon16.png",
+    "48":  "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "yvreasytype@app",
+      "strict_min_version": "109.0"
+    }
+  }
+}
